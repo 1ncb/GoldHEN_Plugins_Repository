@@ -10,6 +10,7 @@ typedef int32_t (*sceAudioOutOpen_t)(OrbisUserServiceUserId, enum OrbisAudioOutP
                                       int32_t, uint32_t, uint32_t, uint32_t);
 typedef int32_t (*sceAudioOutClose_t)(int32_t);
 typedef int32_t (*scePadRead_t)(int32_t, OrbisPadData *, int32_t);
+typedef int32_t (*scePadReadState_t)(int32_t, OrbisPadData *);
 
 typedef struct {
     int32_t Type;
@@ -65,6 +66,7 @@ static void show_notification(const char *message) {
 HOOK_INIT(sceAudioOutOpen);
 HOOK_INIT(sceAudioOutClose);
 HOOK_INIT(scePadRead);
+HOOK_INIT(scePadReadState);
 
 #define MAX_TRACKED_HANDLES 8
 static int32_t g_handles[MAX_TRACKED_HANDLES];
@@ -131,56 +133,71 @@ static void show_volume_notification(int percent) {
 }
 
 #define DEBOUNCE_TICKS 30
+static int g_first_pad_seen = 0;
 static int g_prev_up_combo = 0;
 static int g_prev_down_combo = 0;
 static int g_showing_burst = 0;
 static int g_volume_at_first_notify = 0;
 static int g_debounce_countdown = 0;
 
+static void process_buttons(uint32_t buttons) {
+    if (!g_first_pad_seen) {
+        g_first_pad_seen = 1;
+        show_notification("Volume Controller: Pad Active");
+    }
+
+    int up_combo = (buttons & ORBIS_PAD_BUTTON_R3) && (buttons & ORBIS_PAD_BUTTON_UP);
+    int down_combo = (buttons & ORBIS_PAD_BUTTON_R3) && (buttons & ORBIS_PAD_BUTTON_DOWN);
+
+    if (up_combo && !g_prev_up_combo) {
+        g_volume_percent += 10;
+        if (g_volume_percent > 100) g_volume_percent = 100;
+        apply_volume_silently();
+        if (!g_showing_burst) {
+            show_volume_notification(g_volume_percent);
+            g_volume_at_first_notify = g_volume_percent;
+            g_showing_burst = 1;
+        }
+        g_debounce_countdown = DEBOUNCE_TICKS;
+    }
+    if (down_combo && !g_prev_down_combo) {
+        g_volume_percent -= 10;
+        if (g_volume_percent < 0) g_volume_percent = 0;
+        apply_volume_silently();
+        if (!g_showing_burst) {
+            show_volume_notification(g_volume_percent);
+            g_volume_at_first_notify = g_volume_percent;
+            g_showing_burst = 1;
+        }
+        g_debounce_countdown = DEBOUNCE_TICKS;
+    }
+
+    g_prev_up_combo = up_combo;
+    g_prev_down_combo = down_combo;
+
+    if (g_showing_burst) {
+        g_debounce_countdown--;
+        if (g_debounce_countdown <= 0) {
+            if (g_volume_percent != g_volume_at_first_notify) {
+                show_volume_notification(g_volume_percent);
+            }
+            g_showing_burst = 0;
+        }
+    }
+}
+
 int32_t scePadRead_hook(int32_t handle, OrbisPadData *data, int32_t count) {
     int32_t result = HOOK_CONTINUE(scePadRead, scePadRead_t, handle, data, count);
     if (result > 0 && data != NULL) {
-        const OrbisPadData *pad = &data[result - 1];
-        if (!pad->connected) return result;
+        process_buttons(data[result - 1].buttons);
+    }
+    return result;
+}
 
-        int up_combo = (pad->buttons & ORBIS_PAD_BUTTON_R3) && (pad->buttons & ORBIS_PAD_BUTTON_UP);
-        int down_combo = (pad->buttons & ORBIS_PAD_BUTTON_R3) && (pad->buttons & ORBIS_PAD_BUTTON_DOWN);
-
-        if (up_combo && !g_prev_up_combo) {
-            g_volume_percent += 10;
-            if (g_volume_percent > 100) g_volume_percent = 100;
-            apply_volume_silently();
-            if (!g_showing_burst) {
-                show_volume_notification(g_volume_percent);
-                g_volume_at_first_notify = g_volume_percent;
-                g_showing_burst = 1;
-            }
-            g_debounce_countdown = DEBOUNCE_TICKS;
-        }
-        if (down_combo && !g_prev_down_combo) {
-            g_volume_percent -= 10;
-            if (g_volume_percent < 0) g_volume_percent = 0;
-            apply_volume_silently();
-            if (!g_showing_burst) {
-                show_volume_notification(g_volume_percent);
-                g_volume_at_first_notify = g_volume_percent;
-                g_showing_burst = 1;
-            }
-            g_debounce_countdown = DEBOUNCE_TICKS;
-        }
-
-        g_prev_up_combo = up_combo;
-        g_prev_down_combo = down_combo;
-
-        if (g_showing_burst) {
-            g_debounce_countdown--;
-            if (g_debounce_countdown <= 0) {
-                if (g_volume_percent != g_volume_at_first_notify) {
-                    show_volume_notification(g_volume_percent);
-                }
-                g_showing_burst = 0;
-            }
-        }
+int32_t scePadReadState_hook(int32_t handle, OrbisPadData *data) {
+    int32_t result = HOOK_CONTINUE(scePadReadState, scePadReadState_t, handle, data);
+    if (result == 0 && data != NULL) {
+        process_buttons(data->buttons);
     }
     return result;
 }
@@ -190,6 +207,7 @@ int32_t module_start(size_t argc, const void *args) {
     HOOK(sceAudioOutOpen);
     HOOK(sceAudioOutClose);
     HOOK(scePadRead);
+    HOOK(scePadReadState);
     return 0;
 }
 
@@ -198,5 +216,6 @@ int32_t module_stop(size_t argc, const void *args) {
     UNHOOK(sceAudioOutOpen);
     UNHOOK(sceAudioOutClose);
     UNHOOK(scePadRead);
+    UNHOOK(scePadReadState);
     return 0;
 }
