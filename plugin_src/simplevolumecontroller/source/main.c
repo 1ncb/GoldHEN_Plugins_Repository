@@ -198,27 +198,23 @@ int32_t scePadRead_hook(int32_t handle, OrbisPadData *data, int32_t count) {
     return result;
 }
 
-int module_start(size_t args, void *argp) {
-    (void)args; (void)argp;
-    return 0;
-}
-
-int module_stop(size_t args, void *argp) {
-    (void)args; (void)argp;
-    return 0;
-}
-
-void plugin_load(void) {
+int32_t attr_public module_start(size_t argc, const void *args) {
+    (void)argc; (void)args;
+    final_printf("[SVC] module_start called\n");
     HOOK(sceAudioOutOpen);
     HOOK(sceAudioOutClose);
     HOOK(scePadReadState);
     HOOK(scePadRead);
     show_notification("Simple Volume Controller Loaded");
+    return 0;
 }
 
-void plugin_unload(void) {
+int32_t attr_public module_stop(size_t argc, const void *args) {
+    (void)argc; (void)args;
+    final_printf("[SVC] module_stop called\n");
     UNHOOK(sceAudioOutOpen);
     UNHOOK(sceAudioOutClose);
     UNHOOK(scePadReadState);
     UNHOOK(scePadRead);
+    return 0;
 }
