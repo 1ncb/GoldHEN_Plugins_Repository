@@ -198,7 +198,7 @@ int32_t scePadRead_hook(int32_t handle, OrbisPadData *data, int32_t count) {
     return result;
 }
 
-int32_t attr_public module_start(size_t argc, const void *args) {
+int32_t module_start(size_t argc, const void *args) {
     (void)argc; (void)args;
     final_printf("[SVC] module_start called\n");
     HOOK(sceAudioOutOpen);
@@ -209,7 +209,7 @@ int32_t attr_public module_start(size_t argc, const void *args) {
     return 0;
 }
 
-int32_t attr_public module_stop(size_t argc, const void *args) {
+int32_t module_stop(size_t argc, const void *args) {
     (void)argc; (void)args;
     final_printf("[SVC] module_stop called\n");
     UNHOOK(sceAudioOutOpen);
