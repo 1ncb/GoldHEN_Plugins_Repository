@@ -1,3 +1,4 @@
+#include <orbis/libkernel.h>
 #include "Common.h"
 #include <orbis/AudioOut.h>
 #include <orbis/Pad.h>
@@ -32,7 +33,8 @@ typedef struct {
     uint8_t pad_to_full_size[0xC30 - (45 + 1024 + 1024 + 1024)];
 } NotifyBuffer;
 
-extern int sceSysUtilSendSystemNotificationWithParams(NotifyBuffer *params);
+typedef int (*sceSysUtilSendSystemNotificationWithParams_t)(NotifyBuffer *params);
+static sceSysUtilSendSystemNotificationWithParams_t p_sceSysUtilSendSystemNotificationWithParams = NULL;
 
 static void my_memset(void *dst, int val, long n) {
     unsigned char *d = (unsigned char *)dst;
@@ -46,13 +48,21 @@ static void my_strcpy_truncate(char *dst, const char *src, long max_len) {
 }
 
 static void show_notification(const char *message) {
+    if (!p_sceSysUtilSendSystemNotificationWithParams) {
+        int sysUtil = sceKernelLoadStartModule("/system/common/lib/libSceSysUtil.sprx", 0, NULL, 0, NULL, NULL);
+        if (sysUtil >= 0) {
+            sceKernelDlsym(sysUtil, "sceSysUtilSendSystemNotificationWithParams", (void **)&p_sceSysUtilSendSystemNotificationWithParams);
+        }
+    }
+    if (!p_sceSysUtilSendSystemNotificationWithParams) return;
+
     static NotifyBuffer buf;
     my_memset(&buf, 0, sizeof(buf));
     buf.Type = 0;
     buf.UseIconImageUri = 1;
     my_strcpy_truncate(buf.Message, message, sizeof(buf.Message));
     my_strcpy_truncate(buf.Uri, "cxml://psnotification/tex_default_icon_smaps", sizeof(buf.Uri));
-    sceSysUtilSendSystemNotificationWithParams(&buf);
+    p_sceSysUtilSendSystemNotificationWithParams(&buf);
 }
 
 HOOK_INIT(sceAudioOutOpen);
