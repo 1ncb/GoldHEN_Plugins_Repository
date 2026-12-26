@@ -72,6 +72,7 @@ HOOK_INIT(scePadReadState);
 static int32_t g_handles[MAX_TRACKED_HANDLES];
 static int g_handle_count = 0;
 static int g_volume_percent = 100;
+static int g_audio_notify_sent = 0;
 
 static void apply_volume_to_handle(int32_t handle) {
     int32_t raw = (g_volume_percent * 32768) / 100;
@@ -92,6 +93,10 @@ int32_t sceAudioOutOpen_hook(OrbisUserServiceUserId user, enum OrbisAudioOutPort
     int32_t handle = HOOK_CONTINUE(sceAudioOutOpen, sceAudioOutOpen_t,
                                     user, port_type, index, length, sample_rate, param_type);
     if (handle >= 0) {
+        if (!g_audio_notify_sent) {
+            g_audio_notify_sent = 1;
+            show_notification("Simple Volume Controller: Loaded");
+        }
         int exists = 0;
         for (int i = 0; i < g_handle_count; i++) {
             if (g_handles[i] == handle) { exists = 1; break; }
